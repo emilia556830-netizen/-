@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Рыбалка - Симулятор</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --ui-bg: rgba(255, 255, 255, 0.9);
+            --primary: #3498db;
+            --accent: #f1c40f;
+            --danger: #e74c3c;
+            --success: #2ecc71;
+            --text: #2c3e50;
+            --font-main: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+        
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a1a;
+            overflow: hidden;
+            font-family: var(--font-main);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 1280px;
+            aspect-ratio: 16/9;
+            background: #000;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay Layer */
+        .ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .interactive { pointer-events: auto; }
+
+        /* Screens */
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.3s;
+        }
+
+        .screen.active { display: flex; }
+
+        h1 { color: white; font-size: 3rem; text-shadow: 0 4px 10px rgba(0,0,0,0.5); margin-bottom: 20px; }
+        h2 { color: var(--text); margin-top: 0; }
+
+        /* Buttons */
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            margin: 8px;
+            font-size: 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s;
+            min-width: 200px;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+        }
+        .btn:hover { background: #2980b9; transform: translateY(-2px); }
+        .btn:active { transform: translateY(2px); box-shadow: none; }
+        .btn:disabled { background: #95a5a6; cursor: not-allowed; transform: none; }
+        .btn-danger { background: var(--danger); }
+        .btn-success { background: var(--success); }
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 0.9rem;
+            min-width: auto;
+            margin: 4px;
+        }
+
+        /* HUD */
+        #hud {
+            padding: 10px;
+            display: none;
+            justify-content: space-between;
+            color: white;
+            text-shadow: 1px 1px 2px black;
+            font-weight: bold;
+        }
+        #hud.visible { display: flex; }
+
+        .hud-panel {
+            background: rgba(0,0,0,0.5);
+            padding: 8px 15px;
+            border-radius: 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        /* Fishing Mechanics UI */
+        #fishing-ui {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+        }
+        #fishing-ui.active { display: flex; }
+
+        .tension-bar-container {
+            width: 100%;
+            height: 20px;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            border: 2px solid white;
+            margin-bottom: 10px;
+        }
+        .tension-fill { height: 100%; width: 0%; background: linear-gradient(90deg, green, yellow, red); transition: width 0.1s linear; }
+        .safe-zone {
+            position: absolute;
+            top: 0; bottom: 0;
+            background: rgba(255,255,255,0.3);
+            border-left: 2px solid white;
+            border-right: 2px solid white;
+        }
+
+        .progress-bar-container {
+            width: 100%;
+            height: 10px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 5px;
+            margin-top: 5px;
+        }
+        .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s; }
+
+        /* Modals */
+        .modal {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 500px;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .grid-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        /* Стили для карточек рынка */
+        .market-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px;
+            margin: 15px 0;
+        }
+
+        .item-card {
+            background: #ecf0f1;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+        .item-card.selected { border-color: var(--primary); background: #d6eaf8; }
+
+        .fish-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            text-align: left;
+            margin: 15px 0;
+            font-size: 0.9rem;
+        }
+
+        /* Карточка рынка */
+        .market-card {
+            background: linear-gradient(135deg, #ecf0f1 0%, #dfe6e9 100%);
+            padding: 12px;
+            border-radius: 10px;
+            text-align: center;
+            border: 2px solid #bdc3c7;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .market-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+        }
+        .market-card .fish-icon {
+            font-size: 2.5rem;
+            margin: 4px 0;
+        }
+        .market-card .fish-name {
+            font-weight: bold;
+            font-size: 1rem;
+            color: var(--text);
+        }
+        .market-card .fish-count {
+            font-size: 0.85rem;
+            color: #555;
+        }
+        .market-card .fish-price {
+            font-size: 0.9rem;
+            color: var(--success);
+            font-weight: bold;
+        }
+        .market-card .rarity-common { color: #7f8c8d; }
+        .market-card .rarity-uncommon { color: #27ae60; }
+        .market-card .rarity-rare { color: #2980b9; }
+        .market-card .rarity-epic { color: #8e44ad; }
+        .market-card .rarity-legendary { color: #f39c12; }
+
+        .market-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .market-total {
+            background: #fef9e7;
+            padding: 10px 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            margin-bottom: 10px;
+            border: 1px solid #f1c40f;
+        }
+
+        .empty-market {
+            text-align: center;
+            padding: 30px;
+            color: #7f8c8d;
+            font-style: italic;
+        }
+
+        /* Notifications */
+        #notifications {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+            z-index: 200;
+        }
+        .toast {
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            animation: fadeOut 3s forwards;
+        }
+        @keyframes fadeOut { 0% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
+
+        /* Responsive Text */
+        @media (max-width: 768px) {
+            h1 { font-size: 2rem; }
+            .btn { padding: 10px 16px; font-size: 1rem; min-width: 150px; }
+            #hud { font-size: 0.8rem; }
+            .market-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- UI Layer -->
+    <div class="ui-layer">
+        <div id="notifications"></div>
+
+        <!-- HUD -->
+        <div id="hud" class="interactive">
+            <div class="hud-panel">
+                <span id="hud-money">💰 0</span>
+                <span id="hud-lvl">⭐ Lvl 1</span>
+                <span id="hud-xp">XP: 0/100</span>
+            </div>
+            <div class="hud-panel">
+                <span id="hud-time">☀️ 12:00</span>
+                <span id="hud-weather">🌤️ Ясно</span>
+                <span id="hud-location">📍 Пруд</span>
+            </div>
+            <div class="hud-panel">
+                <button class="btn" style="min-width: auto; padding: 5px 10px;" onclick="Game.togglePause()">⏸️</button>
+            </div>
+        </div>
+
+        <!-- Bottom Panel (Gear) -->
+        <div id="bottom-panel" class="interactive" style="position: absolute; bottom: 10px; left: 10px; display: none;">
+            <div class="hud-panel" style="flex-direction: column; align-items: flex-start; background: rgba(0,0,0,0.7);">
+                <div style="font-size: 0.8rem; color: #ccc;">Снасти:</div>
+                <div id="gear-display">🎣 Бамбук | 🪱 Червь (10)</div>
+            </div>
+        </div>
+
+        <!-- Fishing Minigame UI -->
+        <div id="fishing-ui">
+            <div class="tension-bar-container">
+                <div id="tension-fill" class="tension-fill"></div>
+                <div id="safe-zone" class="safe-zone"></div>
+            </div>
+            <div style="color: white; font-weight: bold; text-shadow: 1px 1px 2px black;">ДЕРЖИ НАТЯЖЕНИЕ В ЗЕЛЕНОЙ ЗОНЕ!</div>
+            <div class="progress-bar-container">
+                <div id="catch-progress" class="progress-fill"></div>
+            </div>
+        </div>
+
+        <!-- Screens -->
+        
+        <!-- Splash / Loading -->
+        <div id="screen-loading" class="screen active">
+            <h1>РЫБАЛКА</h1>
+            <div class="loader">Загрузка ресурсов...</div>
+        </div>
+
+        <!-- Main Menu -->
+        <div id="screen-menu" class="screen interactive">
+            <h1>РЫБАЛКА</h1>
+            <div id="player-profile" style="color: white; margin-bottom: 20px; text-align: center;"></div>
+            <button class="btn" onclick="Game.startFishing()">🎣 Играть</button>
+            <button class="btn" onclick="UI.showScreen('inventory')">🎒 Инвентарь</button>
+            <button class="btn" onclick="UI.showScreen('market')">💹 Рынок</button>
+            <button class="btn" onclick="UI.showScreen('shop')">🛒 Магазин</button>
+            <button class="btn" onclick="UI.showScreen('map')">🗺️ Карта</button>
+            <button class="btn" onclick="UI.showScreen('achievements')">🏆 Достижения</button>
+            <button class="btn" onclick="UI.showScreen('settings')">⚙️ Настройки</button>
+        </div>
+
+        <!-- Settings -->
+        <div id="screen-settings" class="screen interactive">
+            <div class="modal">
+                <h2>Настройки</h2>
+                <label>Громкость музыки: <input type="range" id="vol-music" min="0" max="1" step="0.1" onchange="AudioSys.setMusicVol(this.value)"></label><br><br>
+                <label>Громкость эффектов: <input type="range" id="vol-sfx" min="0" max="1" step="0.1" onchange="AudioSys.setSfxVol(this.value)"></label><br><br>
+                <label><input type="checkbox" id="chk-tips" checked onchange="SaveManager.data.settings.tips = this.checked"> Показывать подсказки</label><br><br>
+                <button class="btn btn-danger" onclick="Game.confirmReset()">🗑️ Сбросить прогресс</button>
+                <button class="btn" onclick="UI.showScreen('menu')">Назад</button>
+            </div>
+        </div>
+
+        <!-- Inventory -->
+        <div id="screen-inventory" class="screen interactive">
+            <div class="modal" style="max-width: 800px;">
+                <h2>Инвентарь</h2>
+                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                    <button class="btn" onclick="Inventory.render('rods')">Удочки</button>
+                    <button class="btn" onclick="Inventory.render('baits')">Наживки</button>
+                    <button class="btn" onclick="Inventory.render('fish')">Улов</button>
+                </div>
+                <div id="inventory-grid" class="grid-list"></div>
+                <button class="btn" onclick="UI.showScreen('menu')">Назад</button>
+            </div>
+        </div>
+
+        <!-- Market (Рынок) -->
+        <div id="screen-market" class="screen interactive">
+            <div class="modal" style="max-width: 900px;">
+                <h2>💹 Рынок</h2>
+                <div class="market-header">
+                    <div>Баланс: <span id="market-balance" style="color: green; font-weight: bold;">0</span> 💰</div>
+                    <button class="btn btn-success btn-small" onclick="Market.sellAll()">💰 Продать весь улов</button>
+                </div>
+                <div id="market-total" class="market-total"></div>
+                <div id="market-grid" class="market-grid"></div>
+                <button class="btn" onclick="UI.showScreen('menu')">Назад</button>
+            </div>
+        </div>
+
+        <!-- Shop -->
+        <div id="screen-shop" class="screen interactive">
+            <div class="modal" style="max-width: 800px;">
+                <h2>Магазин</h2>
+                <div style="margin-bottom: 10px;">Баланс: <span id="shop-balance" style="color: green; font-weight: bold;">0</span> 💰</div>
+                <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+                    <button class="btn" onclick="Shop.render('rods')">Удочки</button>
+                    <button class="btn" onclick="Shop.render('baits')">Наживки</button>
+                </div>
+                <div id="shop-grid" class="grid-list"></div>
+                <button class="btn" onclick="UI.showScreen('menu')">Назад</button>
+            </div>
+        </div>
+
+        <!-- Map -->
+        <div id="screen-map" class="screen interactive">
+            <div class="modal" style="max-width: 800px;">
+                <h2>Карта Локаций</h2>
+                <div id="map-grid" class="grid-list"></div>
+                <button class="btn" onclick="UI.showScreen('menu')">Назад</button>
+            </div>
+        </div>
+
+        <!-- Achievements -->
+        <div id="screen-achievements" class="screen interactive">
+            <div class="modal" style="max-width: 800px;">
+                <h2>Достижения</h2>
+                <div id="achievements-list" style="max-height: 400px; overflow-y: auto;"></div>
+                <button class="btn" onclick="UI.showScreen('menu')">Назад</button>
+            </div>
+        </div>
+
+        <!-- Catch Modal -->
+        <div id="screen-catch" class="screen interactive">
+            <div class="modal" style="text-align: center;">
+                <h2 id="catch-title">Поклёвка!</h2>
+                <div id="catch-emoji" style="font-size: 4rem;">🐟</div>
+                <h3 id="catch-name">Название рыбы</h3>
+                <div class="fish-stats">
+                    <div>Вес: <span id="catch-weight">0</span> кг</div>
+                    <div>Длина: <span id="catch-length">0</span> см</div>
+                    <div>Редкость: <span id="catch-rarity">Обычная</span></div>
+                    <div>Цена: <span id="catch-price">0</span> 💰</div>
+                    <div>Опыт: <span id="catch-xp">0</span> XP</div>
+                </div>
+                <div id="new-record-badge" style="display:none; color: gold; font-weight: bold; margin-bottom: 10px;">🏆 НОВЫЙ РЕКОРД!</div>
+                <div id="new-species-badge" style="display:none; color: cyan; font-weight: bold; margin-bottom: 10px;">✨ НОВЫЙ ВИД!</div>
+                
+                <div style="display: flex; justify-content: center; gap: 10px;">
+                    <button class="btn btn-success" onclick="Game.keepFish()">Оставить</button>
+                    <button class="btn btn-primary" onclick="Game.sellFish()">Продать</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pause -->
+        <div id="screen-pause" class="screen interactive">
+            <div class="modal">
+                <h2>Пауза</h2>
+                <button class="btn" onclick="Game.togglePause()">Продолжить</button>
+                <button class="btn" onclick="Game.quitToMenu()">Выйти в меню</button>
+            </div>
+        </div>
+        
+        <!-- Tutorial Overlay -->
+        <div id="tutorial-overlay" style="position: absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index: 300; display:none; pointer-events:auto; justify-content:center; align-items:center;">
+             <div class="modal">
+                 <h3 id="tut-title">Обучение</h3>
+                 <p id="tut-text">Текст...</p>
+                 <button class="btn" onclick="Tutorial.next()">Далее</button>
+             </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+/**
+ * КОНФИГУРАЦИЯ И ДАННЫЕ
+ */
+const CONFIG = {
+    width: 1280,
+    height: 720,
+    gravity: 0.5,
+    waterLevel: 500,
+    dayDuration: 15 * 60,
+};
+
+// Иконки для наживок
+const ICONS = {
+    worm: '🪱',
+    bread: '🍞',
+    corn: '🌽',
+    spinner: '🥄',
+    shrimp: '🦐'
+};
+
+// Названия редкостей для красивого отображения
+const RARITY_NAMES = {
+    common: 'Обычная',
+    uncommon: 'Необычная',
+    rare: 'Редкая',
+    epic: 'Эпическая',
+    legendary: 'Легендарная'
+};
+
+const DATA = {
+    locations: [
+        { id: 'pond', name: 'Тихий пруд', reqLvl: 1, cost: 0, bg: '#87CEEB', fish: ['carp', 'crucian', 'perch'] },
+        { id: 'river', name: 'Лесная река', reqLvl: 3, cost: 500, bg: '#5F9EA0', fish: ['pike', 'roach', 'ide'] },
+        { id: 'lake', name: 'Глубокое озеро', reqLvl: 5, cost: 1500, bg: '#4682B4', fish: ['catfish', 'bream', 'tench'] },
+        { id: 'sea', name: 'Морской берег', reqLvl: 10, cost: 5000, bg: '#00BFFF', fish: ['salmon', 'trout', 'mackerel'] },
+        { id: 'ocean', name: 'Глубокий океан', reqLvl: 20, cost: 20000, bg: '#000080', fish: ['tuna', 'swordfish', 'king_carp'] }
+    ],
+    fishes: {
+        'crucian': { name: 'Карась', rarity: 'common', minW: 0.2, maxW: 1.5, price: 10, xp: 5, diff: 1, icon: '🐟' },
+        'carp': { name: 'Карп', rarity: 'common', minW: 1, maxW: 5, price: 20, xp: 8, diff: 2, icon: '🐠' },
+        'perch': { name: 'Окунь', rarity: 'common', minW: 0.3, maxW: 2, price: 15, xp: 6, diff: 2, icon: '🐟' },
+        'roach': { name: 'Плотва', rarity: 'common', minW: 0.1, maxW: 0.8, price: 8, xp: 4, diff: 1, icon: '🐟' },
+        'ide': { name: 'Язь', rarity: 'uncommon', minW: 1, maxW: 4, price: 40, xp: 15, diff: 3, icon: '🐠' },
+        'pike': { name: 'Щука', rarity: 'uncommon', minW: 2, maxW: 10, price: 60, xp: 20, diff: 4, icon: '🦈' },
+        'bream': { name: 'Лещ', rarity: 'uncommon', minW: 1.5, maxW: 6, price: 50, xp: 18, diff: 3, icon: '🐠' },
+        'tench': { name: 'Линь', rarity: 'rare', minW: 1, maxW: 4, price: 100, xp: 30, diff: 4, icon: '🐡' },
+        'catfish': { name: 'Сом', rarity: 'rare', minW: 5, maxW: 30, price: 150, xp: 40, diff: 5, icon: '🦈' },
+        'salmon': { name: 'Лосось', rarity: 'rare', minW: 3, maxW: 15, price: 200, xp: 50, diff: 5, icon: '🐟' },
+        'trout': { name: 'Форель', rarity: 'epic', minW: 2, maxW: 10, price: 300, xp: 80, diff: 6, icon: '🐠' },
+        'mackerel': { name: 'Скумбрия', rarity: 'uncommon', minW: 0.5, maxW: 3, price: 45, xp: 15, diff: 3, icon: '🐟' },
+        'tuna': { name: 'Тунец', rarity: 'epic', minW: 20, maxW: 100, price: 500, xp: 100, diff: 7, icon: '🦈' },
+        'swordfish': { name: 'Рыба-меч', rarity: 'legendary', minW: 50, maxW: 200, price: 1000, xp: 200, diff: 9, icon: '🦄' },
+        'king_carp': { name: 'Царь-Карп', rarity: 'legendary', minW: 30, maxW: 150, price: 2000, xp: 500, diff: 10, icon: '👑' }
+    },
+    rods: [
+        { id: 'bamboo', name: 'Бамбуковая', power: 10, dist: 50, price: 0 },
+        { id: 'spin', name: 'Спиннинг', power: 25, dist: 80, price: 500 },
+        { id: 'feeder', name: 'Фидер', power: 40, dist: 100, price: 1500 },
+        { id: 'pro', name: 'Профи', power: 80, dist: 150, price: 5000 }
+    ],
+    baits: [
+        { id: 'worm', name: 'Червь', price: 2, bonus: 0 },
+        { id: 'bread', name: 'Хлеб', price: 1, bonus: 0 },
+        { id: 'corn', name: 'Кукуруза', price: 5, bonus: 1 },
+        { id: 'spinner', name: 'Блесна', price: 20, bonus: 3 },
+        { id: 'shrimp', name: 'Креветка', price: 50, bonus: 5 }
+    ],
+    achievements: [
+        { id: 'first_fish', name: 'Первая кровь', desc: 'Поймайте первую рыбу', check: d => d.stats.caught > 0 },
+        { id: 'rich', name: 'Рыбный магнат', desc: 'Накопите 1000 монет', check: d => d.money >= 1000 },
+        { id: 'lvl5', name: 'Опытный рыбак', desc: 'Достигните 5 уровня', check: d => d.level >= 5 },
+        { id: 'collector', name: 'Коллекционер', desc: 'Откройте 5 видов рыб', check: d => Object.keys(d.collection).length >= 5 },
+        { id: 'big_one', name: 'Гигант', desc: 'Поймайте рыбу больше 10кг', check: d => d.stats.maxWeight > 10 }
+    ]
+};
+
+/**
+ * AUDIO SYSTEM (Web Audio API)
+ */
+const AudioSys = {
+    ctx: null,
+    musicVol: 0.3,
+    sfxVol: 0.5,
+    
+    init() {
+        window.AudioContext = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioContext();
+    },
+
+    playTone(freq, type, duration, vol = 1) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(vol * this.sfxVol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    },
+
+    playNoise(duration, vol = 1) {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(vol * this.sfxVol, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + duration);
+        noise.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start();
+    },
+
+    sfx(name) {
+        switch(name) {
+            case 'click': this.playTone(600, 'sine', 0.1); break;
+            case 'cast': this.playTone(300, 'triangle', 0.3); break;
+            case 'splash': this.playNoise(0.5, 0.8); break;
+            case 'bite': this.playTone(800, 'square', 0.1); break;
+            case 'catch': this.playTone(500, 'sine', 0.2); setTimeout(()=>this.playTone(700, 'sine', 0.4), 200); break;
+            case 'error': this.playTone(150, 'sawtooth', 0.3); break;
+            case 'buy': this.playTone(1000, 'sine', 0.1); break;
+            case 'sell': this.playTone(800, 'triangle', 0.1); setTimeout(()=>this.playTone(1200, 'triangle', 0.15), 100); break;
+        }
+    },
+
+    setMusicVol(v) { this.musicVol = v; },
+    setSfxVol(v) { this.sfxVol = v; }
+};
+
+/**
+ * SAVE MANAGER
+ */
+const SaveManager = {
+    key: 'fishingGameSaveV1',
+    data: {
+        money: 100,
+        level: 1,
+        xp: 0,
+        inventory: { rods: ['bamboo'], baits: { worm: 10 } },
+        equipment: { rod: 'bamboo', bait: 'worm' },
+        collection: {},
+        stats: { caught: 0, maxWeight: 0 },
+        locations: ['pond'],
+        settings: { tips: true },
+        achievements: []
+    },
+
+    load() {
+        const saved = localStorage.getItem(this.key);
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                this.data = { ...this.data, ...parsed };
+                if(parsed.inventory) this.data.inventory = parsed.inventory;
+            } catch(e) { console.error("Save corrupted"); }
+        }
+    },
+
+    save() {
+        localStorage.setItem(this.key, JSON.stringify(this.data));
+    },
+
+    reset() {
+        localStorage.removeItem(this.key);
+        location.reload();
+    }
+};
+
+/**
+ * INPUT MANAGER
+ */
+const Input = {
+    isDown: false,
+    x: 0, y: 0,
+    
+    init(canvas) {
+        const start = (e) => { 
+            this.isDown = true; 
+            this.updatePos(e);
+            if(Game.state === 'GAME') Game.handleInputStart();
+        };
+        const end = () => { 
+            this.isDown = false; 
+            if(Game.state === 'GAME') Game.handleInputEnd();
+        };
+        const move = (e) => this.updatePos(e);
+
+        canvas.addEventListener('mousedown', start);
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); start(e); }, {passive: false});
+        window.addEventListener('mouseup', end);
+        window.addEventListener('touchend', end);
+        canvas.addEventListener('mousemove', move);
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); move(e); }, {passive: false});
+        
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && !this.isDown) {
+                this.isDown = true;
+                if(Game.state === 'GAME') Game.handleInputStart();
+            }
+            if (e.code === 'Escape') Game.togglePause();
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                this.isDown = false;
+                if(Game.state === 'GAME') Game.handleInputEnd();
+            }
+        });
+    },
+
+    updatePos(e) {
+        const rect = document.getElementById('gameCanvas').getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        this.x = (clientX - rect.left) * (CONFIG.width / rect.width);
+        this.y = (clientY - rect.top) * (CONFIG.height / rect.height);
+    }
+};
+
+/**
+ * GAME ENGINE & LOGIC
+ */
+const Game = {
+    canvas: document.getElementById('gameCanvas'),
+    ctx: document.getElementById('gameCanvas').getContext('2d'),
+    state: 'LOADING',
+    lastTime: 0,
+    
+    timeOfDay: 0,
+    weather: 'clear',
+    particles: [],
+    
+    fishingState: 'IDLE',
+    bobber: { x: 0, y: 0, vx: 0, vy: 0, active: false },
+    castPower: 0,
+    biteTimer: 0,
+    tension: 0,
+    catchProgress: 0,
+    currentFish: null,
+    fishBehavior: { pos: 0, target: 0, speed: 0 },
+    
+    init() {
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        Input.init(this.canvas);
+        SaveManager.load();
+        AudioSys.init();
+        
+        document.getElementById('vol-music').value = AudioSys.musicVol;
+        document.getElementById('vol-sfx').value = AudioSys.sfxVol;
+        document.getElementById('chk-tips').checked = SaveManager.data.settings.tips;
+
+        setTimeout(() => {
+            UI.showScreen('menu');
+            this.state = 'MENU';
+            this.loop(0);
+        }, 1000);
+    },
+
+    resize() {
+        this.canvas.width = CONFIG.width;
+        this.canvas.height = CONFIG.height;
+    },
+
+    loop(timestamp) {
+        const dt = (timestamp - this.lastTime) / 1000;
+        this.lastTime = timestamp;
+
+        if (this.state !== 'PAUSE') {
+            this.update(dt);
+            this.draw();
+        }
+        requestAnimationFrame((t) => this.loop(t));
+    },
+
+    update(dt) {
+        if (this.state === 'GAME' || this.state === 'MENU') {
+            this.timeOfDay += dt / CONFIG.dayDuration;
+            if (this.timeOfDay >= 1) this.timeOfDay = 0;
+            
+            if (Math.random() < 0.001) {
+                const weathers = ['clear', 'cloudy', 'rain', 'fog'];
+                this.weather = weathers[Math.floor(Math.random() * weathers.length)];
+                UI.notify(`Погода изменилась: ${this.getWeatherName()}`);
+            }
+        }
+
+        this.particles = this.particles.filter(p => p.life > 0);
+        this.particles.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.life -= dt;
+            if (p.type === 'rain') p.y += 10;
+        });
+        if (this.weather === 'rain' && Math.random() < 0.5) {
+            this.particles.push({x: Math.random()*CONFIG.width, y: 0, vx: -2, vy: 15, life: 2, type: 'rain'});
+        }
+
+        if (this.fishingState === 'CASTING') {
+            this.castPower = Math.min(this.castPower + dt * 50, 100);
+        } else if (this.fishingState === 'WAITING') {
+            this.bobber.y = CONFIG.waterLevel + Math.sin(Date.now()/500)*5;
+            this.biteTimer -= dt;
+            if (this.biteTimer <= 0) this.triggerBite();
+        } else if (this.fishingState === 'BITE') {
+            this.bobber.y = CONFIG.waterLevel + 20;
+            this.biteTimer -= dt;
+            if (this.biteTimer <= 0) {
+                this.failCatch("Рыба ушла...");
+            }
+        } else if (this.fishingState === 'REELING') {
+            this.updateMinigame(dt);
+        }
+
+        if (this.state === 'GAME') UI.updateHUD();
+    },
+
+    draw() {
+        const ctx = this.ctx;
+        const w = CONFIG.width;
+        const h = CONFIG.height;
+
+        let skyColor;
+        if (this.timeOfDay < 0.25) skyColor = '#ff9a9e';
+        else if (this.timeOfDay < 0.75) skyColor = '#87CEEB';
+        else if (this.timeOfDay < 0.9) skyColor = '#fad0c4';
+        else skyColor = '#0f2027';
+        
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, skyColor);
+        grad.addColorStop(1, '#fff');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = w/2, cy = h;
+        const orbitRadius = w * 0.4;
+        const angle = (this.timeOfDay - 0.25) * Math.PI * 2;
+        const sunX = cx + Math.cos(angle) * orbitRadius;
+        const sunY = cy + Math.sin(angle) * orbitRadius * 0.8;
+        
+        ctx.fillStyle = this.timeOfDay > 0.75 || this.timeOfDay < 0.25 ? '#f4f6f0' : '#ffd700';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 40, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(0, 100, 200, 0.6)';
+        ctx.fillRect(0, CONFIG.waterLevel, w, h - CONFIG.waterLevel);
+        
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.beginPath();
+        for(let i=0; i<w; i+=20) {
+            ctx.moveTo(i, CONFIG.waterLevel + Math.sin(i*0.05 + Date.now()*0.002)*5);
+            ctx.lineTo(i+10, CONFIG.waterLevel + Math.sin(i*0.05 + Date.now()*0.002)*5);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#222';
+        ctx.fillRect(100, CONFIG.waterLevel - 80, 20, 80);
+        ctx.beginPath(); ctx.arc(110, CONFIG.waterLevel - 90, 15, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#5d4037';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(110, CONFIG.waterLevel - 70);
+        let tipX = 200, tipY = CONFIG.waterLevel - 150;
+        if (this.fishingState === 'CASTING') { tipX = 150; tipY = CONFIG.waterLevel - 50; }
+        if (this.fishingState === 'REELING') { tipY += 20; }
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+
+        if (this.bobber.active) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY);
+            ctx.quadraticCurveTo((tipX+this.bobber.x)/2, (tipY+this.bobber.y)/2 + (this.fishingState==='WAITING'?20:0), this.bobber.x, this.bobber.y);
+            ctx.stroke();
+
+            ctx.fillStyle = 'red';
+            ctx.beginPath(); ctx.arc(this.bobber.x, this.bobber.y, 5, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = 'white';
+            ctx.beginPath(); ctx.arc(this.bobber.x, this.bobber.y - 5, 5, 0, Math.PI*2); ctx.fill();
+        }
+
+        this.particles.forEach(p => {
+            ctx.fillStyle = p.type === 'rain' ? '#aaa' : 'rgba(255,255,255,0.5)';
+            ctx.fillRect(p.x, p.y, 2, 2);
+        });
+    },
+
+    startFishing() {
+        if(!SaveManager.data.locations.includes(SaveManager.data.equipment.location || 'pond')) {
+             SaveManager.data.equipment.location = 'pond';
+        }
+        this.state = 'GAME';
+        UI.showScreen(null);
+        document.getElementById('hud').classList.add('visible');
+        document.getElementById('bottom-panel').style.display = 'block';
+        this.resetFishing();
+    },
+
+    handleInputStart() {
+        if (this.fishingState === 'IDLE') {
+            this.fishingState = 'CASTING';
+            this.castPower = 0;
+        } else if (this.fishingState === 'WAITING') {
+            this.resetFishing();
+        } else if (this.fishingState === 'BITE') {
+            this.startReeling();
+        }
+    },
+
+    handleInputEnd() {
+        if (this.fishingState === 'CASTING') {
+            AudioSys.sfx('cast');
+            const power = this.castPower / 100;
+            const maxDist = 300 + (DATA.rods.find(r=>r.id===SaveManager.data.equipment.rod).dist * 3);
+            
+            this.bobber.x = 300 + (power * maxDist);
+            this.bobber.y = CONFIG.waterLevel;
+            this.bobber.active = true;
+            this.fishingState = 'WAITING';
+            
+            const baitId = SaveManager.data.equipment.bait;
+            if (SaveManager.data.inventory.baits[baitId] > 0) {
+                SaveManager.data.inventory.baits[baitId]--;
+            } else {
+                UI.notify("Нет наживки!");
+                this.resetFishing();
+                return;
+            }
+
+            const diff = 5 - DATA.rods.find(r=>r.id===SaveManager.data.equipment.rod).power/10;
+            this.biteTimer = 2 + Math.random() * 5 + diff;
+        }
+    },
+
+    triggerBite() {
+        this.fishingState = 'BITE';
+        this.biteTimer = 1.0;
+        AudioSys.sfx('bite');
+        UI.notify("КЛЮЁТ!", "red");
+    },
+
+    startReeling() {
+        this.fishingState = 'REELING';
+        AudioSys.sfx('splash');
+        
+        const locId = SaveManager.data.equipment.location || 'pond';
+        const loc = DATA.locations.find(l => l.id === locId);
+        const fishId = loc.fish[Math.floor(Math.random() * loc.fish.length)];
+        this.currentFish = { ...DATA.fishes[fishId], id: fishId };
+        
+        this.currentFish.weight = (Math.random() * (this.currentFish.maxW - this.currentFish.minW) + this.currentFish.minW).toFixed(2);
+        this.currentFish.length = (this.currentFish.weight * 10 + Math.random()*20).toFixed(0);
+        
+        this.tension = 30;
+        this.catchProgress = 20;
+        this.fishBehavior = { pos: 50, target: 50, speed: 0.5 + (this.currentFish.diff * 0.1) };
+        
+        document.getElementById('fishing-ui').classList.add('active');
+    },
+
+    updateMinigame(dt) {
+        if (Input.isDown) {
+            this.tension += 40 * dt;
+            this.catchProgress += 10 * dt;
+        } else {
+            this.tension -= 20 * dt;
+        }
+
+        this.fishBehavior.target += (Math.random() - 0.5) * this.fishBehavior.speed * 100 * dt;
+        this.fishBehavior.target = Math.max(10, Math.min(90, this.fishBehavior.target));
+        
+        const safeZoneEl = document.getElementById('safe-zone');
+        safeZoneEl.style.left = this.fishBehavior.target + '%';
+        safeZoneEl.style.width = (20 - this.currentFish.diff) + '%';
+
+        const tensionPos = this.tension;
+        const zoneStart = this.fishBehavior.target;
+        const zoneEnd = this.fishBehavior.target + parseFloat(safeZoneEl.style.width);
+        
+        const inZone = tensionPos >= zoneStart && tensionPos <= zoneEnd;
+        
+        if (inZone) {
+            this.catchProgress += 5 * dt;
+            document.getElementById('safe-zone').style.borderColor = 'lime';
+        } else {
+            this.catchProgress -= 2 * dt;
+            document.getElementById('safe-zone').style.borderColor = 'red';
+        }
+
+        this.tension = Math.max(0, Math.min(100, this.tension));
+        this.catchProgress = Math.max(0, Math.min(100, this.catchProgress));
+
+        document.getElementById('tension-fill').style.width = this.tension + '%';
+        document.getElementById('catch-progress').style.width = this.catchProgress + '%';
+
+        if (this.tension >= 100) {
+            this.failCatch("Леска порвалась!");
+        } else if (this.catchProgress <= 0) {
+            this.failCatch("Рыба сорвалась!");
+        } else if (this.catchProgress >= 100) {
+            this.successCatch();
+        }
+    },
+
+    successCatch() {
+        this.fishingState = 'CAUGHT';
+        document.getElementById('fishing-ui').classList.remove('active');
+        AudioSys.sfx('catch');
+        
+        const xp = Math.floor(this.currentFish.xp * (1 + this.currentFish.weight/5));
+        const price = Math.floor(this.currentFish.price * this.currentFish.weight);
+        
+        this.pendingRewards = { xp, price };
+        
+        document.getElementById('catch-name').innerText = this.currentFish.name;
+        document.getElementById('catch-emoji').innerText = this.currentFish.icon;
+        document.getElementById('catch-weight').innerText = this.currentFish.weight;
+        document.getElementById('catch-length').innerText = this.currentFish.length;
+        document.getElementById('catch-rarity').innerText = RARITY_NAMES[this.currentFish.rarity] || this.currentFish.rarity;
+        document.getElementById('catch-price').innerText = price;
+        document.getElementById('catch-xp').innerText = xp;
+        
+        const isNew = !SaveManager.data.collection[this.currentFish.id];
+        document.getElementById('new-species-badge').style.display = isNew ? 'block' : 'none';
+        
+        let isRecord = false;
+        if (SaveManager.data.stats.maxWeight < this.currentFish.weight) {
+            SaveManager.data.stats.maxWeight = this.currentFish.weight;
+            isRecord = true;
+        }
+        document.getElementById('new-record-badge').style.display = isRecord ? 'block' : 'none';
+
+        UI.showScreen('catch');
+    },
+
+    failCatch(reason) {
+        this.fishingState = 'IDLE';
+        this.bobber.active = false;
+        document.getElementById('fishing-ui').classList.remove('active');
+        UI.notify(reason, 'orange');
+        AudioSys.sfx('error');
+    },
+
+    keepFish() {
+        this.finalizeCatch(true);
+    },
+
+    sellFish() {
+        this.finalizeCatch(false);
+    },
+
+    finalizeCatch(keep) {
+        const { xp, price } = this.pendingRewards;
+        
+        SaveManager.data.stats.caught++;
+        SaveManager.data.xp += xp;
+        
+        const nextLvlXp = SaveManager.data.level * 100;
+        if (SaveManager.data.xp >= nextLvlXp) {
+            SaveManager.data.level++;
+            SaveManager.data.xp -= nextLvlXp;
+            UI.notify(`Уровень повышен! Теперь ${SaveManager.data.level}`, 'gold');
+            AudioSys.sfx('buy');
+        }
+
+        if (keep) {
+            SaveManager.data.collection[this.currentFish.id] = (SaveManager.data.collection[this.currentFish.id] || 0) + 1;
+        } else {
+            SaveManager.data.money += price;
+        }
+
+        DATA.achievements.forEach(ach => {
+            if (!SaveManager.data.achievements.includes(ach.id) && ach.check(SaveManager.data)) {
+                SaveManager.data.achievements.push(ach.id);
+                UI.notify(`Достижение: ${ach.name}`, 'gold');
+            }
+        });
+
+        SaveManager.save();
+        UI.showScreen(null);
+        this.resetFishing();
+    },
+
+    resetFishing() {
+        this.fishingState = 'IDLE';
+        this.bobber.active = false;
+        this.castPower = 0;
+        document.getElementById('fishing-ui').classList.remove('active');
+    },
+
+    togglePause() {
+        if (this.state === 'GAME') {
+            this.state = 'PAUSE';
+            UI.showScreen('pause');
+        } else if (this.state === 'PAUSE') {
+            this.state = 'GAME';
+            UI.showScreen(null);
+        }
+    },
+
+    quitToMenu() {
+        this.state = 'MENU';
+        this.resetFishing();
+        document.getElementById('hud').classList.remove('visible');
+        document.getElementById('bottom-panel').style.display = 'none';
+        UI.showScreen('menu');
+        SaveManager.save();
+    },
+
+    confirmReset() {
+        if(confirm("Вы уверены? Весь прогресс будет удален.")) {
+            SaveManager.reset();
+        }
+    },
+
+    getWeatherName() {
+        const map = { 'clear': 'Ясно', 'cloudy': 'Облачно', 'rain': 'Дождь', 'fog': 'Туман' };
+        return map[this.weather] || 'Ясно';
+    }
+};
+
+/**
+ * UI MANAGER
+ */
+const UI = {
+    showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        if (id) document.getElementById('screen-' + id).classList.add('active');
+        
+        if (id === 'menu') this.updateMenuProfile();
+        if (id === 'shop') Shop.render('rods');
+        if (id === 'inventory') Inventory.render('rods');
+        if (id === 'market') Market.render();
+        if (id === 'map') Map.render();
+        if (id === 'achievements') Achievements.render();
+    },
+
+    notify(msg, color='white') {
+        const div = document.createElement('div');
+        div.className = 'toast';
+        div.style.color = color;
+        div.innerText = msg;
+        document.getElementById('notifications').appendChild(div);
+        setTimeout(() => div.remove(), 3000);
+    },
+
+    updateHUD() {
+        document.getElementById('hud-money').innerText = `💰 ${SaveManager.data.money}`;
+        document.getElementById('hud-lvl').innerText = `⭐ Lvl ${SaveManager.data.level}`;
+        document.getElementById('hud-xp').innerText = `XP: ${SaveManager.data.xp}/${SaveManager.data.level*100}`;
+        
+        const totalMin = Math.floor(Game.timeOfDay * 24 * 60);
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        document.getElementById('hud-time').innerText = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}`;
+        
+        document.getElementById('hud-weather').innerText = Game.getWeatherName();
+        
+        const locId = SaveManager.data.equipment.location || 'pond';
+        const locName = DATA.locations.find(l => l.id === locId).name;
+        document.getElementById('hud-location').innerText = `📍 ${locName}`;
+
+        const rod = DATA.rods.find(r => r.id === SaveManager.data.equipment.rod);
+        const baitId = SaveManager.data.equipment.bait;
+        const baitCount = SaveManager.data.inventory.baits[baitId] || 0;
+        const baitName = DATA.baits.find(b => b.id === baitId).name;
+        const baitIcon = ICONS[baitId] || '🪱';
+        document.getElementById('gear-display').innerText = `🎣 ${rod.name} | ${baitIcon} ${baitName} (${baitCount})`;
+    },
+
+    updateMenuProfile() {
+        const p = SaveManager.data;
+        document.getElementById('player-profile').innerHTML = `
+            Уровень: ${p.level} | Деньги: ${p.money} 💰<br>
+            Рыб поймано: ${p.stats.caught}
+        `;
+    }
+};
+
+/**
+ * MARKET SYSTEM (РЫНОК)
+ * Позволяет продавать пойманных рыб из коллекции.
+ */
+const Market = {
+    render() {
+        const grid = document.getElementById('market-grid');
+        grid.innerHTML = '';
+        document.getElementById('market-balance').innerText = SaveManager.data.money;
+
+        const collection = SaveManager.data.collection;
+        const fishIds = Object.keys(collection).filter(id => collection[id] > 0);
+
+        // Подсчёт общей стоимости всего улова
+        let totalValue = 0;
+        fishIds.forEach(id => {
+            const fishData = DATA.fishes[id];
+            if (fishData) totalValue += fishData.price * collection[id];
+        });
+
+        const totalEl = document.getElementById('market-total');
+        if (fishIds.length === 0) {
+            totalEl.innerHTML = '🎒 У вас пока нет пойманной рыбы. Отправляйтесь на рыбалку!';
+        } else {
+            totalEl.innerHTML = `Всего рыб: <strong>${fishIds.reduce((s, id) => s + collection[id], 0)}</strong> шт. | Общая стоимость: <strong style="color:green;">${totalValue}</strong> 💰`;
+        }
+
+        if (fishIds.length === 0) {
+            grid.innerHTML = '<div class="empty-market">Ваш садок пуст. Поймайте рыбу, чтобы продать её на рынке!</div>';
+            return;
+        }
+
+        // Сортировка: сначала легендарные, потом эпические и т.д.
+        const rarityOrder = { legendary: 0, epic: 1, rare: 2, uncommon: 3, common: 4 };
+        fishIds.sort((a, b) => (rarityOrder[DATA.fishes[a].rarity] || 5) - (rarityOrder[DATA.fishes[b].rarity] || 5));
+
+        fishIds.forEach(fishId => {
+            const fishData = DATA.fishes[fishId];
+            const count = collection[fishId];
+            const pricePerUnit = fishData.price;
+            const rarityClass = 'rarity-' + fishData.rarity;
+
+            const card = document.createElement('div');
+            card.className = 'market-card';
+            card.innerHTML = `
+                <div class="fish-icon">${fishData.icon}</div>
+                <div class="fish-name ${rarityClass}">${fishData.name}</div>
+                <div class="fish-count">В садке: <strong>${count}</strong> шт.</div>
+                <div class="fish-price">💰 ${pricePerUnit} / шт.</div>
+                <div style="display:flex; gap:4px; justify-content:center; flex-wrap:wrap; margin-top:6px;">
+                    <button class="btn btn-success btn-small" onclick="Market.sellOne('${fishId}')">Продать 1</button>
+                    ${count > 1 ? `<button class="btn btn-primary btn-small" onclick="Market.sellAllOf('${fishId}')">Все (${count})</button>` : ''}
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    },
+
+    /**
+     * Продать одну рыбу указанного вида
+     */
+    sellOne(fishId) {
+        const fishData = DATA.fishes[fishId];
+        if (!fishData || !SaveManager.data.collection[fishId] || SaveManager.data.collection[fishId] <= 0) {
+            AudioSys.sfx('error');
+            UI.notify("Нечего продавать!", "red");
+            return;
+        }
+
+        const price = fishData.price;
+        SaveManager.data.collection[fishId]--;
+        if (SaveManager.data.collection[fishId] === 0) {
+            delete SaveManager.data.collection[fishId];
+        }
+        SaveManager.data.money += price;
+        SaveManager.save();
+
+        AudioSys.sfx('sell');
+        UI.notify(`Продано: ${fishData.name} за ${price} 💰`, 'lime');
+        this.render();
+    },
+
+    /**
+     * Продать всех рыб указанного вида
+     */
+    sellAllOf(fishId) {
+        const fishData = DATA.fishes[fishId];
+        const count = SaveManager.data.collection[fishId] || 0;
+        if (!fishData || count <= 0) return;
+
+        if (!confirm(`Продать всех ${fishData.name} (${count} шт.) за ${fishData.price * count} 💰?`)) return;
+
+        const totalPrice = fishData.price * count;
+        delete SaveManager.data.collection[fishId];
+        SaveManager.data.money += totalPrice;
+        SaveManager.save();
+
+        AudioSys.sfx('sell');
+        UI.notify(`Продано ${count} шт. ${fishData.name} за ${totalPrice} 💰`, 'lime');
+        this.render();
+    },
+
+    /**
+     * Продать весь улов сразу
+     */
+    sellAll() {
+        const collection = SaveManager.data.collection;
+        const fishIds = Object.keys(collection).filter(id => collection[id] > 0);
+
+        if (fishIds.length === 0) {
+            AudioSys.sfx('error');
+            UI.notify("Садок пуст!", "red");
+            return;
+        }
+
+        let totalCount = 0;
+        let totalPrice = 0;
+        fishIds.forEach(id => {
+            totalCount += collection[id];
+            totalPrice += DATA.fishes[id].price * collection[id];
+        });
+
+        if (!confirm(`Продать ВЕСЬ улов (${totalCount} рыб) за ${totalPrice} 💰?`)) return;
+
+        SaveManager.data.collection = {};
+        SaveManager.data.money += totalPrice;
+        SaveManager.save();
+
+        AudioSys.sfx('sell');
+        UI.notify(`Весь улов продан за ${totalPrice} 💰!`, 'gold');
+        this.render();
+    }
+};
+
+/**
+ * SHOP SYSTEM
+ */
+const Shop = {
+    render(category) {
+        const grid = document.getElementById('shop-grid');
+        grid.innerHTML = '';
+        document.getElementById('shop-balance').innerText = SaveManager.data.money;
+
+        const items = category === 'rods' ? DATA.rods : DATA.baits;
+        
+        items.forEach(item => {
+            const owned = category === 'rods' ? SaveManager.data.inventory.rods.includes(item.id) : false;
+            const div = document.createElement('div');
+            div.className = 'item-card';
+            
+            let icon = category === 'rods' ? '🎣' : (ICONS[item.id] || '🪱');
+            
+            div.innerHTML = `
+                <div style="font-size:2rem">${icon}</div>
+                <strong>${item.name}</strong><br>
+                <small>${category==='rods' ? `Сила: ${item.power}` : `Бонус: +${item.bonus}`}</small><br>
+                <span style="color:${owned ? 'green' : 'red'}">${owned ? 'Куплено' : item.price + ' 💰'}</span>
+            `;
+            div.onclick = () => this.buy(item, category);
+            grid.appendChild(div);
+        });
+    },
+
+    buy(item, category) {
+        if (category === 'rods' && SaveManager.data.inventory.rods.includes(item.id)) {
+            SaveManager.data.equipment.rod = item.id;
+            UI.notify("Удочка выбрана");
+            AudioSys.sfx('click');
+            return;
+        }
+
+        if (SaveManager.data.money >= item.price) {
+            SaveManager.data.money -= item.price;
+            if (category === 'rods') {
+                SaveManager.data.inventory.rods.push(item.id);
+                SaveManager.data.equipment.rod = item.id;
+            } else {
+                SaveManager.data.inventory.baits[item.id] = (SaveManager.data.inventory.baits[item.id] || 0) + 5;
+                SaveManager.data.equipment.bait = item.id;
+            }
+            SaveManager.save();
+            AudioSys.sfx('buy');
+            this.render(category);
+            UI.notify("Покупка успешна!");
+        } else {
+            AudioSys.sfx('error');
+            UI.notify("Недостаточно денег!", "red");
+        }
+    }
+};
+
+/**
+ * INVENTORY SYSTEM
+ */
+const Inventory = {
+    render(type) {
+        const grid = document.getElementById('inventory-grid');
+        grid.innerHTML = '';
+        
+        if (type === 'rods') {
+            SaveManager.data.inventory.rods.forEach(rodId => {
+                const rod = DATA.rods.find(r => r.id === rodId);
+                const div = document.createElement('div');
+                div.className = `item-card ${SaveManager.data.equipment.rod === rodId ? 'selected' : ''}`;
+                div.innerHTML = `<div>🎣</div><strong>${rod.name}</strong>`;
+                div.onclick = () => {
+                    SaveManager.data.equipment.rod = rodId;
+                    SaveManager.save();
+                    this.render('rods');
+                };
+                grid.appendChild(div);
+            });
+        } else if (type === 'baits') {
+            Object.keys(SaveManager.data.inventory.baits).forEach(baitId => {
+                const count = SaveManager.data.inventory.baits[baitId];
+                if (count > 0) {
+                    const bait = DATA.baits.find(b => b.id === baitId);
+                    const icon = ICONS[baitId] || '🪱';
+                    const div = document.createElement('div');
+                    div.className = `item-card ${SaveManager.data.equipment.bait === baitId ? 'selected' : ''}`;
+                    div.innerHTML = `<div>${icon}</div><strong>${bait.name}</strong><br>x${count}`;
+                    div.onclick = () => {
+                        SaveManager.data.equipment.bait = baitId;
+                        SaveManager.save();
+                        this.render('baits');
+                    };
+                    grid.appendChild(div);
+                }
+            });
+        } else if (type === 'fish') {
+            const fishIds = Object.keys(SaveManager.data.collection).filter(id => SaveManager.data.collection[id] > 0);
+            if (fishIds.length === 0) {
+                grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; color:#7f8c8d; padding:20px;">Садок пуст</div>';
+                return;
+            }
+            fishIds.forEach(fishId => {
+                const count = SaveManager.data.collection[fishId];
+                const fish = DATA.fishes[fishId];
+                const div = document.createElement('div');
+                div.className = 'item-card';
+                div.innerHTML = `<div>${fish.icon}</div><strong>${fish.name}</strong><br>x${count}`;
+                grid.appendChild(div);
+            });
+        }
+    }
+};
+
+/**
+ * MAP SYSTEM
+ */
+const Map = {
+    render() {
+        const grid = document.getElementById('map-grid');
+        grid.innerHTML = '';
+        
+        DATA.locations.forEach(loc => {
+            const unlocked = SaveManager.data.locations.includes(loc.id);
+            const div = document.createElement('div');
+            div.className = 'item-card';
+            div.style.opacity = unlocked ? 1 : 0.6;
+            div.innerHTML = `
+                <div style="background:${loc.bg}; height:50px; border-radius:4px;"></div>
+                <strong>${loc.name}</strong><br>
+                <small>Lvl ${loc.reqLvl}</small><br>
+                ${unlocked ? (SaveManager.data.equipment.location === loc.id ? '✅ Текущая' : 'Выбрать') : '🔒 ' + loc.cost + ' 💰'}
+            `;
+            div.onclick = () => this.selectLocation(loc);
+            grid.appendChild(div);
+        });
+    },
+
+    selectLocation(loc) {
+        if (SaveManager.data.locations.includes(loc.id)) {
+            SaveManager.data.equipment.location = loc.id;
+            SaveManager.save();
+            Map.render();
+        } else {
+            if (SaveManager.data.level >= loc.reqLvl && SaveManager.data.money >= loc.cost) {
+                if(confirm(`Открыть локацию за ${loc.cost} монет?`)) {
+                    SaveManager.data.money -= loc.cost;
+                    SaveManager.data.locations.push(loc.id);
+                    SaveManager.data.equipment.location = loc.id;
+                    SaveManager.save();
+                    AudioSys.sfx('buy');
+                    Map.render();
+                }
+            } else {
+                UI.notify(`Нужен ${loc.reqLvl} уровень и ${loc.cost} монет`, 'red');
+                AudioSys.sfx('error');
+            }
+        }
+    }
+};
+
+/**
+ * ACHIEVEMENTS SYSTEM
+ */
+const Achievements = {
+    render() {
+        const list = document.getElementById('achievements-list');
+        list.innerHTML = '';
+        
+        DATA.achievements.forEach(ach => {
+            const unlocked = SaveManager.data.achievements.includes(ach.id);
+            const div = document.createElement('div');
+            div.style.padding = '10px';
+            div.style.borderBottom = '1px solid #eee';
+            div.style.opacity = unlocked ? 1 : 0.5;
+            div.innerHTML = `
+                <strong>${unlocked ? '🏆' : '🔒'} ${ach.name}</strong><br>
+                <small>${ach.desc}</small>
+            `;
+            list.appendChild(div);
+        });
+    }
+};
+
+/**
+ * TUTORIAL
+ */
+const Tutorial = {
+    step: 0,
+    steps: [
+        { t: "Добро пожаловать!", text: "Это игра про рыбалку. Ваша цель - ловить рыбу, продавать её и улучшать снасти." },
+        { t: "Заброс", text: "Находясь на экране рыбалки, зажмите ЛКМ или Пробел, чтобы накопить силу, и отпустите для броска." },
+        { t: "Ожидание", text: "Ждите поплавка. Когда он пойдет под воду - быстро нажмите кнопку снова!" },
+        { t: "Вываживание", text: "Удерживайте кнопку, чтобы тянуть. Следите, чтобы полоска была в зеленой зоне." },
+        { t: "Продажа", text: "Пойманную рыбу можно продать на РЫНКЕ за монеты. Тратьте их в магазине на новые снасти!" },
+        { t: "Удачи!", text: "Открывайте новые места и ловите легендарных рыб!" }
+    ],
+    
+    check() {
+        if (SaveManager.data.settings.tips && SaveManager.data.stats.caught === 0) {
+            document.getElementById('tutorial-overlay').style.display = 'flex';
+            this.step = 0;
+            this.show();
+        }
+    },
+    
+    show() {
+        const s = this.steps[this.step];
+        document.getElementById('tut-title').innerText = s.t;
+        document.getElementById('tut-text').innerText = s.text;
+    },
+    
+    next() {
+        this.step++;
+        if (this.step >= this.steps.length) {
+            document.getElementById('tutorial-overlay').style.display = 'none';
+        } else {
+            this.show();
+        }
+    }
+};
+
+// Start
+window.onload = () => {
+    Game.init();
+    Tutorial.check();
+};
+
+</script>
+</body>
+</html>
